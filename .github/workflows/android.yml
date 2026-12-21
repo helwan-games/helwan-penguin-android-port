@@ -60,6 +60,7 @@ jobs:
         run: |
           go install github.com/hajimehoshi/ebiten/v2/cmd/ebitenmobile@v2.8.8
           go mod tidy
+          mkdir -p android/app/libs
           ebitenmobile bind -target android -androidapi 23 \
             -javapkg com.helwan.penguin.engine \
             -o android/app/libs/helwan.aar ./bridge
