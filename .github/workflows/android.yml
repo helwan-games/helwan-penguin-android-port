@@ -71,7 +71,21 @@ jobs:
 
       - name: Build the APK
         working-directory: ${{ steps.root.outputs.dir }}/android
-        run: gradle assembleDebug --no-daemon
+        run: |
+          set -o pipefail
+          gradle assembleDebug --no-daemon --console=plain 2>&1 | tee build.log
+
+      # If Gradle fails, show ONLY the real cause on the run's Summary page.
+      - name: Show the real error
+        if: failure()
+        working-directory: ${{ steps.root.outputs.dir }}/android
+        run: |
+          {
+            echo '### Gradle error (copy this)'
+            echo '```'
+            awk '/What went wrong/{f=1} f{print} /^\* Try:/{if(f) exit}' build.log | head -60
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
