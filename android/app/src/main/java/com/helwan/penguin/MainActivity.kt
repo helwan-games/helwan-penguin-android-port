@@ -1,0 +1,112 @@
+package com.helwan.penguin
+
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.google.android.gms.ads.AdRequest
+import com.google.android.gms.ads.AdSize
+import com.google.android.gms.ads.AdView
+import com.google.android.gms.ads.FullScreenContentCallback
+import com.google.android.gms.ads.LoadAdError
+import com.google.android.gms.ads.MobileAds
+import com.google.android.gms.ads.AdError
+import com.google.android.gms.ads.interstitial.InterstitialAd
+import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
+import com.helwan.penguin.engine.bridge.AdBridge
+import com.helwan.penguin.engine.bridge.Bridge
+import com.helwan.penguin.engine.ebitenmobileview.EbitenView
+
+class MainActivity : AppCompatActivity(), AdBridge {
+
+    // Google's official TEST ad units. Replace with your own after AdMob approval.
+    private val bannerId = "ca-app-pub-3940256099942544/6300978111"
+    private val interstitialId = "ca-app-pub-3940256099942544/1033173712"
+
+    private lateinit var ebitenView: EbitenView
+    private lateinit var bannerView: AdView
+    private var interstitial: InterstitialAd? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        // Immersive fullscreen
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+
+        // Must happen BEFORE the game starts rendering.
+        Bridge.setDataDir(filesDir.absolutePath)
+        Bridge.setAdBridge(this)
+
+        val root = FrameLayout(this)
+        ebitenView = EbitenView(this)
+        root.addView(ebitenView)
+
+        bannerView = AdView(this).apply {
+            setAdSize(AdSize.BANNER)
+            adUnitId = bannerId
+            visibility = View.GONE
+        }
+        root.addView(
+            bannerView,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            )
+        )
+        setContentView(root)
+
+        // TODO before release in EU/UK: show the consent form with Google's
+        // UMP SDK (UserMessagingPlatform) BEFORE calling initialize().
+        MobileAds.initialize(this) {
+            bannerView.loadAd(AdRequest.Builder().build())
+            loadInterstitial()
+        }
+    }
+
+    private fun loadInterstitial() {
+        InterstitialAd.load(
+            this, interstitialId, AdRequest.Builder().build(),
+            object : InterstitialAdLoadCallback() {
+                override fun onAdLoaded(ad: InterstitialAd) { interstitial = ad }
+                override fun onAdFailedToLoad(error: LoadAdError) { interstitial = null }
+            })
+    }
+
+    // ---- called from Go (game thread) -> hop to the UI thread ----
+
+    override fun showInterstitial() {
+        runOnUiThread {
+            val ad = interstitial
+            if (ad == null) { loadInterstitial(); return@runOnUiThread }
+            ad.fullScreenContentCallback = object : FullScreenContentCallback() {
+                override fun onAdDismissedFullScreenContent() {
+                    interstitial = null; loadInterstitial()
+                }
+                override fun onAdFailedToShowFullScreenContent(e: AdError) {
+                    interstitial = null; loadInterstitial()
+                }
+            }
+            ad.show(this)
+        }
+    }
+
+    override fun setBannerVisible(visible: Boolean) {
+        runOnUiThread {
+            bannerView.visibility = if (visible) View.VISIBLE else View.GONE
+        }
+    }
+
+    override fun onPause() { super.onPause(); ebitenView.suspendGame(); bannerView.pause() }
+    override fun onResume() { super.onResume(); ebitenView.resumeGame(); bannerView.resume() }
+    override fun onDestroy() { bannerView.destroy(); super.onDestroy() }
+}
