@@ -19,7 +19,7 @@ import com.google.android.gms.ads.interstitial.InterstitialAd
 import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
 import com.helwan.penguin.engine.bridge.AdBridge
 import com.helwan.penguin.engine.bridge.Bridge
-import com.helwan.penguin.engine.ebitenmobileview.EbitenView
+import com.helwan.penguin.engine.bridge.EbitenView
 
 class MainActivity : AppCompatActivity(), AdBridge {
 
