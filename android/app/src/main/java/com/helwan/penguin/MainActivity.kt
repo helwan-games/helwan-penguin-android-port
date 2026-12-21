@@ -1,6 +1,10 @@
 package com.helwan.penguin
 
+import android.content.Context
+import android.graphics.Color
 import android.os.Bundle
+import android.util.Log
+import android.widget.TextView
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -28,6 +32,18 @@ class MainActivity : AppCompatActivity(), AdBridge {
     private val interstitialId = "ca-app-pub-3940256099942544/1033173712"
 
     private lateinit var ebitenView: EbitenView
+    private lateinit var errorView: TextView
+
+    // Ebitengine swallows game errors silently (black screen). Show them instead.
+    private inner class SafeEbitenView(ctx: Context) : EbitenView(ctx) {
+        override fun onErrorOnGameUpdate(e: Exception) {
+            Log.e("HelwanPenguin", "Game error", e)
+            runOnUiThread {
+                errorView.text = "GAME ERROR:\n" + Log.getStackTraceString(e)
+                errorView.visibility = View.VISIBLE
+            }
+        }
+    }
     private lateinit var bannerView: AdView
     private var interstitial: InterstitialAd? = null
 
@@ -47,8 +63,17 @@ class MainActivity : AppCompatActivity(), AdBridge {
         Bridge.setAdBridge(this)
 
         val root = FrameLayout(this)
-        ebitenView = EbitenView(this)
+        ebitenView = SafeEbitenView(this)
         root.addView(ebitenView)
+
+        errorView = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.argb(220, 120, 0, 0))
+            textSize = 11f
+            setPadding(16, 16, 16, 16)
+            visibility = View.GONE
+        }
+        root.addView(errorView)
 
         bannerView = AdView(this).apply {
             setAdSize(AdSize.BANNER)
