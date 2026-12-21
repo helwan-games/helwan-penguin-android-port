@@ -1,4 +1,4 @@
-# Put this file at: .github/workflows/android.yml
+# Put this file at: .github/workflows/android.yml  (repo ROOT, not inside a subfolder)
 name: Build Android APK
 
 on:
@@ -16,6 +16,28 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The game may sit in a subfolder (e.g. helwan-penguin-main/).
+      # Find the folder that contains go.mod and work from there.
+      - name: Locate project root
+        id: root
+        run: |
+          GOMOD=$(find . -name go.mod -not -path '*/node_modules/*' | head -1)
+          if [ -z "$GOMOD" ]; then
+            echo "::error::go.mod not found in the repo. Upload the whole game folder."
+            ls -la
+            exit 1
+          fi
+          DIR=$(dirname "$GOMOD")
+          echo "Project root: $DIR"
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+          for p in bridge android internal/input internal/ads; do
+            if [ ! -e "$DIR/$p" ]; then
+              echo "::error::$p is missing next to go.mod. Unzip helwan-penguin-android-port.zip over the project."
+              ls -la "$DIR"
+              exit 1
+            fi
+          done
+
       - uses: actions/setup-go@v5
         with:
           go-version: '1.23'
@@ -25,17 +47,16 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # The runner image already ships the Android SDK, so we do NOT use
-      # android-actions/setup-android (it failed on the 'tools' package).
+      # The runner image already ships the Android SDK.
       - name: Install Android platform and NDK
         run: |
           SDKMANAGER=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -1)
-          echo "Using $SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" "ndk;${NDK_VERSION}"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
 
       - name: Build the .aar (Go -> Android library)
+        working-directory: ${{ steps.root.outputs.dir }}
         run: |
           go install github.com/hajimehoshi/ebiten/v2/cmd/ebitenmobile@v2.8.8
           go mod tidy
@@ -48,17 +69,17 @@ jobs:
           gradle-version: '8.7'
 
       - name: Build the APK
-        working-directory: android
+        working-directory: ${{ steps.root.outputs.dir }}/android
         run: gradle assembleDebug --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: helwan-penguin-debug-apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          path: ${{ steps.root.outputs.dir }}/android/app/build/outputs/apk/debug/*.apk
 
       - name: Upload AAR
         uses: actions/upload-artifact@v4
         with:
           name: helwan-aar
-          path: android/app/libs/helwan.aar
+          path: ${{ steps.root.outputs.dir }}/android/app/libs/helwan.aar
