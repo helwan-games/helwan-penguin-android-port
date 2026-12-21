@@ -63,8 +63,6 @@ class MainActivity : AppCompatActivity(), AdBridge {
         Bridge.setAdBridge(this)
 
         val root = FrameLayout(this)
-        ebitenView = SafeEbitenView(this)
-        root.addView(ebitenView)
 
         errorView = TextView(this).apply {
             setTextColor(Color.WHITE)
@@ -73,13 +71,32 @@ class MainActivity : AppCompatActivity(), AdBridge {
             setPadding(16, 16, 16, 16)
             visibility = View.GONE
         }
-        root.addView(errorView)
 
         bannerView = AdView(this).apply {
             setAdSize(AdSize.BANNER)
             adUnitId = bannerId
             visibility = View.GONE
         }
+
+        // Attach the root to the Activity before creating EbitenView.
+        // Ebiten's mobile loop can otherwise observe a 0x0 view during startup.
+        setContentView(root)
+
+        ebitenView = SafeEbitenView(this)
+        root.addView(
+            ebitenView,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+        root.addView(
+            errorView,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
         root.addView(
             bannerView,
             FrameLayout.LayoutParams(
@@ -88,7 +105,6 @@ class MainActivity : AppCompatActivity(), AdBridge {
                 Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             )
         )
-        setContentView(root)
 
         // TODO before release in EU/UK: show the consent form with Google's
         // UMP SDK (UserMessagingPlatform) BEFORE calling initialize().
