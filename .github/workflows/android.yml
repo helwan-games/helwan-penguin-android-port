@@ -1,0 +1,61 @@
+# Put this file at: .github/workflows/android.yml
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:   # lets you run it manually from the Actions tab
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      NDK_VERSION: 26.1.10909125
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install Android platform and NDK
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;${NDK_VERSION}"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+
+      - name: Build the .aar (Go -> Android library)
+        run: |
+          go install github.com/hajimehoshi/ebiten/v2/cmd/ebitenmobile@v2.8.8
+          go mod tidy
+          ebitenmobile bind -target android -androidapi 23 \
+            -javapkg com.helwan.penguin.engine \
+            -o android/app/libs/helwan.aar ./bridge
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build the APK
+        working-directory: android
+        run: gradle assembleDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: helwan-penguin-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+
+      - name: Upload AAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: helwan-aar
+          path: android/app/libs/helwan.aar
